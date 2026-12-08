@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile DevTools · live</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --ink: #1c2330; --muted: #6b7484; --line: #e3e6eb;
+    --true: #c2410c; --true-bg: #fff1e8; --false: #15803d; --false-bg: #eaf7ef;
+    --unknown: #6b7484; --unknown-bg: #eef0f3; --fail: #b91c1c; --fail-bg: #fdecec;
+    --accent: #1d4ed8; --sel: #eef3ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  .conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--unknown); }
+  .dot.ok { background: var(--false); } .dot.bad { background: var(--fail); }
+  header .spacer { flex: 1; }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: #c5cad3; }
+  button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { padding: 16px 20px 24px; display: grid; gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-height: 108px; }
+  .tile .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .tile .value { font-size: 30px; font-weight: 750; margin: 4px 0 2px; letter-spacing: .01em; }
+  .tile .sub { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .tile.true { background: var(--true-bg); border-color: #f6c9ab; } .tile.true .value { color: var(--true); }
+  .tile.false { background: var(--false-bg); border-color: #bfe5cc; } .tile.false .value { color: var(--false); }
+  .tile.unknown .value { color: var(--unknown); }
+  .tile .value.small { font-size: 15px; font-weight: 600; line-height: 1.35; margin-top: 8px; overflow-wrap: anywhere; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .panel h2 { font-size: 13px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; font-weight: 650; }
+  .panel h2 .count { color: var(--muted); font-weight: 500; }
+  .panel h2 .spacer { flex: 1; }
+  .panel h2 input, .panel h2 select { font: inherit; font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; }
+  .panel h2 input { width: 190px; }
+  .scroll { max-height: 520px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); padding: 7px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  td { padding: 7px 10px; border-bottom: 1px solid #f0f1f4; vertical-align: top; }
+  tr.row { cursor: pointer; } tr.row:hover td { background: #fafbfc; }
+  tr.row.sel td { background: var(--sel); }
+  tr.pending td { background: #fffaf3; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .url { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 650; }
+  .b-pending { background: var(--true-bg); color: var(--true); }
+  .b-ok { background: var(--false-bg); color: var(--false); }
+  .b-fail { background: var(--fail-bg); color: var(--fail); }
+  .b-step { background: #eef3ff; color: var(--accent); }
+  .b-muted { background: var(--unknown-bg); color: var(--unknown); }
+  .detail { padding: 12px 14px; font-size: 13px; }
+  .detail .empty { color: var(--muted); padding: 24px 0; text-align: center; }
+  .kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 10px; margin-bottom: 12px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .kv div { overflow-wrap: anywhere; }
+  details { border-top: 1px solid var(--line); padding: 8px 0; }
+  summary { cursor: pointer; font-weight: 600; font-size: 12.5px; }
+  pre { margin: 8px 0 0; padding: 10px; background: #f7f8fa; border: 1px solid var(--line); border-radius: 6px; font: 12px/1.45 var(--mono); max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  .hdrs { font: 12px/1.5 var(--mono); margin-top: 6px; }
+  .hdrs div { overflow-wrap: anywhere; } .hdrs b { font-weight: 600; color: var(--muted); }
+  .log td:first-child { white-space: nowrap; color: var(--muted); }
+  .note { font-size: 12px; color: var(--muted); padding: 8px 14px; border-top: 1px solid var(--line); }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mobile DevTools · live</h1>
+  <span class="conn"><span class="dot" id="dot"></span><span id="conn">connecting…</span></span>
+  <span class="spacer"></span>
+  <button id="pause">Pause</button>
+  <button id="clear" title="Forget all calls and log (as at the start of a test case)">Clear</button>
+  <button id="export" title="Download everything as JSON">Export JSON</button>
+</header>
+
+<main>
+  <section class="tiles">
+    <div class="tile unknown" id="t-api">
+      <div class="label">API call in progress</div>
+      <div class="value" id="v-api">–</div>
+      <div class="sub" id="s-api"></div>
+    </div>
+    <div class="tile unknown" id="t-loader">
+      <div class="label">Loader visible</div>
+      <div class="value" id="v-loader">–</div>
+      <div class="sub" id="s-loader">waiting for the framework to report</div>
+    </div>
+    <div class="tile">
+      <div class="label">Current step</div>
+      <div class="value small" id="v-step">–</div>
+      <div class="sub" id="s-step"></div>
+    </div>
+    <div class="tile">
+      <div class="label">Calls</div>
+      <div class="value" id="v-total">0</div>
+      <div class="sub" id="s-total"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <h2>API calls <span class="count" id="calls-count"></span><span class="spacer"></span>
+        <select id="f-state"><option value="">All</option><option value="pending">In progress</option><option value="failed">Failed / 4xx / 5xx</option></select>
+        <input id="f-text" placeholder="Filter URL or step">
+      </h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Time</th><th>Method</th><th>URL</th><th>Status</th><th>Duration</th><th title="The test step that was running when the call started">During step</th></tr></thead>
+          <tbody id="calls"></tbody>
+        </table>
+      </div>
+      <div class="note">Secrets (passwords, PIN, OTP, tokens, cookies, card numbers) are masked by the proxy before they reach this page.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Call detail</h2>
+      <div class="detail" id="detail"><div class="empty">Select a call to see its headers and bodies.</div></div>
+    </div>
+  </section>
+
+  <section class="panel" id="blocked-panel" style="display:none">
+    <h2>Connections the proxy could not read <span class="count" id="blocked-count"></span></h2>
+    <div class="scroll" style="max-height:220px">
+      <table><thead><tr><th>Server</th><th>Attempts</th><th>First seen</th><th>Last seen</th></tr></thead><tbody id="blocked"></tbody></table>
+    </div>
+    <div class="note">The app refused the proxy's certificate for these servers (certificate pinning, or the app does not trust user-installed certificates). Their calls happened but the URL, status and bodies cannot be shown.</div>
+  </section>
+
+  <section class="panel">
+    <h2>Sync log <span class="count">steps, loader shown / gone, waits</span></h2>
+    <div class="scroll" style="max-height:260px">
+      <table class="log"><tbody id="log"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const time = ms => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleTimeString([], {hour12:false}) + '.' + String(d.getMilliseconds()).padStart(3,'0'); };
+  const dur = ms => ms == null ? '' : ms < 1000 ? ms + ' ms' : (ms/1000).toFixed(2) + ' s';
+  let paused = false, selected = null, calls = [], lastLogLen = -1;
+
+  function setTile(tile, val, state) {
+    $(tile).className = 'tile ' + state;
+  }
+
+  async function get(path) {
+    const r = await fetch(path, {cache: 'no-store'});
+    if (!r.ok) throw new Error(path + ' ' + r.status);
+    return r.json();
+  }
+
+  function renderStatus(s) {
+    // API tile
+    const api = s.apiInProgress;
+    setTile('t-api', api, api ? 'true' : 'false');
+    $('v-api').textContent = api ? 'TRUE' : 'FALSE';
+    $('s-api').textContent = api
+      ? `${s.inflight} call${s.inflight>1?'s':''} open · ${s.pending.map(p => p.method + ' ' + pathOf(p.url)).slice(0,2).join(', ')}`
+      : `idle for ${dur(s.idleMs)}` + (s.longRunning.length ? ` · ${s.longRunning.length} long-running ignored` : '');
+
+    // Loader tile (reported by the Appium framework on each check)
+    const f = s.framework || {};
+    const age = f.ageMs;
+    if (f.loaderVisible === null || f.loaderVisible === undefined) {
+      setTile('t-loader', null, 'unknown'); $('v-loader').textContent = '–';
+      $('s-loader').textContent = 'framework not connected yet (LiveReport)';
+    } else {
+      setTile('t-loader', f.loaderVisible, f.loaderVisible ? 'true' : 'false');
+      $('v-loader').textContent = f.loaderVisible ? 'TRUE' : 'FALSE';
+      const checked = age == null ? '' : `checked ${dur(age)} ago`;
+      const stale = age != null && age > 10000 ? ' · no check since (between steps or run ended)' : '';
+      $('s-loader').textContent = (f.loaderVisible ? (f.loaderReason || 'loader visible') + ' · ' : '') + checked + stale;
+    }
+    $('v-step').textContent = f.step || '–';
+    $('s-step').textContent = f.waitingFor ? 'waiting for: ' + f.waitingFor : (f.stable === true ? 'screen stable' : '');
+    $('v-total').textContent = s.total;
+    const bl = s.blocked || [];
+    $('blocked-panel').style.display = bl.length ? '' : 'none';
+    $('blocked-count').textContent = bl.length ? bl.length + ' server' + (bl.length > 1 ? 's' : '') : '';
+    $('blocked').innerHTML = bl.map(b => `<tr><td class="mono">${esc(b.host)}</td><td class="mono">${b.count}</td><td class="mono">${time(b.first)}</td><td class="mono">${time(b.last)}</td></tr>`).join('');
+  }
+
+  function pathOf(u) { try { const x = new URL(u); return x.pathname + x.search; } catch { return u; } }
+  function statusBadge(c) {
+    if (c.state === 'pending') return `<span class="badge b-pending">in progress · ${dur(c.ageMs)}</span>`;
+    if (c.state === 'failed') return `<span class="badge b-fail">failed</span>`;
+    const cls = c.status >= 400 ? 'b-fail' : 'b-ok';
+    return `<span class="badge ${cls}">${esc(c.status)}</span>`;
+  }
+
+  function renderCalls() {
+    const st = $('f-state').value, q = $('f-text').value.toLowerCase();
+    const rows = calls.filter(c => {
+      if (st === 'pending' && c.state !== 'pending') return false;
+      if (st === 'failed' && !(c.state === 'failed' || c.status >= 400)) return false;
+      if (q && !((c.url + ' ' + (c.step || '')).toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const failed = calls.filter(c => c.state === 'failed' || c.status >= 400).length;
+    const done = calls.filter(c => c.durationMs != null);
+    const slow = done.reduce((m, c) => c.durationMs > (m?.durationMs ?? -1) ? c : m, null);
+    $('s-total').textContent = `${failed} failed` + (slow ? ` · slowest ${dur(slow.durationMs)} ${pathOf(slow.url)}` : '');
+    $('calls-count').textContent = rows.length === calls.length ? `${calls.length}` : `${rows.length} of ${calls.length}`;
+    $('calls').innerHTML = rows.map(c => `
+      <tr class="row ${c.state === 'pending' ? 'pending' : ''} ${c.id === selected ? 'sel' : ''}" data-id="${esc(c.id)}">
+        <td class="mono">${time(c.start)}</td>
+        <td class="mono">${esc(c.method)}</td>
+        <td class="mono url" title="${esc(c.url)}">${esc(pathOf(c.url))}</td>
+        <td>${statusBadge(c)}</td>
+        <td class="mono">${c.state === 'pending' ? '' : dur(c.durationMs)}</td>
+        <td>${c.step ? `<span class="badge b-step" title="${esc(c.step)}">${esc(c.step.length > 28 ? c.step.slice(0,28)+'…' : c.step)}</span>` : ''}</td>
+      </tr>`).join('') || `<tr><td colspan="6" style="color:var(--muted);padding:18px">No API calls yet.</td></tr>`;
+  }
+
+  function headers(h) {
+    if (!h || !h.length) return '<div class="hdrs" style="color:var(--muted)">none</div>';
+    return '<div class="hdrs">' + h.map(([k, v]) => `<div><b>${esc(k)}:</b> ${esc(v)}</div>`).join('') + '</div>';
+  }
+  function body(b) {
+    if (!b) return '<pre style="color:var(--muted)">(not captured)</pre>';
+    if (!b.size) return '<pre style="color:var(--muted)">(empty)</pre>';
+    return `<pre>${esc(b.text)}</pre>`;
+  }
+
+  async function renderDetail() {
+    if (!selected) return;
+    let c;
+    try { c = await get('/call/' + encodeURIComponent(selected)); } catch { return; }
+    const resp = c.response || {};
+    $('detail').innerHTML = `
+      <div class="kv">
+        <div>Request</div><div class="mono">${esc(c.method)} ${esc(c.url)}</div>
+        <div>Status</div><div>${statusBadge(c)} ${esc(resp.reason || '')} ${c.error ? '<span class="badge b-fail">' + esc(c.error) + '</span>' : ''}</div>
+        <div>Started</div><div class="mono">${time(c.start)}</div>
+        <div>Finished</div><div class="mono">${c.end ? time(c.end) : '—'}</div>
+        <div>Duration</div><div class="mono">${c.end ? dur(c.durationMs) : 'still running · ' + dur(Date.now() - c.start)}</div>
+        <div>During step</div><div>${esc(c.step || '—')}</div>
+        <div title="Loader state from the framework\'s last check before this call started">Loader (last check)</div><div>${c.loaderAtStart === true ? 'TRUE' : c.loaderAtStart === false ? 'FALSE' : '—'}</div>
+      </div>
+      <details open><summary>Request headers</summary>${headers(c.request?.headers)}</details>
+      <details open><summary>Request body ${c.request?.body?.size ? '· ' + c.request.body.size + ' bytes' : ''}</summary>${body(c.request?.body)}</details>
+      <details><summary>Response headers</summary>${headers(resp.headers)}</details>
+      <details open><summary>Response body ${resp.body?.size ? '· ' + resp.body.size + ' bytes' : ''}</summary>${c.state === 'pending' ? '<pre style="color:var(--muted)">(waiting for response)</pre>' : body(resp.body)}</details>`;
+  }
+
+  function renderLog(log) {
+    if (log.length === lastLogLen) return;
+    lastLogLen = log.length;
+    const badge = k => ({ 'step': '<span class="badge b-step">step</span>', 'loader-on': '<span class="badge b-pending">loader shown</span>',
+      'loader-off': '<span class="badge b-ok">loader gone</span>', 'stable': '<span class="badge b-ok">stable</span>',
+      'timeout': '<span class="badge b-fail">timeout</span>' }[k] || `<span class="badge b-muted">${esc(k)}</span>`);
+    $('log').innerHTML = log.slice().reverse().map(e =>
+      `<tr><td class="mono">${time(e.ts)}</td><td>${badge(e.kind)}</td><td>${esc(e.text)}</td></tr>`).join('')
+      || '<tr><td style="color:var(--muted);padding:14px">Nothing yet. The Appium framework reports here through LiveReport.</td></tr>';
+  }
+
+  async function tick() {
+    if (paused) return;
+    try {
+      const [s, c] = await Promise.all([get('/status'), get('/calls?limit=300')]);
+      calls = c.calls;
+      renderStatus(s); renderCalls();
+      $('dot').className = 'dot ok'; $('conn').textContent = 'live';
+      if (selected && calls.find(x => x.id === selected && x.state === 'pending')) renderDetail();
+    } catch (e) {
+      $('dot').className = 'dot bad'; $('conn').textContent = 'proxy not reachable';
+    }
+  }
+  async function tickLog() {
+    if (paused) return;
+    try { renderLog((await get('/synclog')).log); } catch {}
+  }
+
+  $('calls').addEventListener('click', e => {
+    const tr = e.target.closest('tr.row'); if (!tr) return;
+    selected = tr.dataset.id; renderCalls(); renderDetail();
+  });
+  $('f-state').onchange = renderCalls;
+  $('f-text').oninput = renderCalls;
+  $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', paused); };
+  $('clear').onclick = async () => { await fetch('/reset', {method: 'POST'}); selected = null; lastLogLen = -1;
+    $('detail').innerHTML = '<div class="empty">Select a call to see its headers and bodies.</div>'; tick(); tickLog(); };
+  $('export').onclick = () => { location.href = '/export'; };
+
+  tick(); tickLog();
+  setInterval(tick, 600);
+  setInterval(tickLog, 1000);
+})();
+</script>
+</body>
+</html>

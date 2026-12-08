@@ -1,0 +1,10 @@
+# Loader XPaths for the NCBA apps: one per line, paste the existing 20-25 here.
+# They are evaluated together against a single page-source snapshot (XPath 1.0),
+# so adding more loaders does not add Appium calls.
+#
+# Examples (replace with the real ones):
+//android.widget.ProgressBar
+//*[@resource-id='com.ncba.app:id/progress_overlay']
+//*[contains(@resource-id,'lottie_loader')]
+//XCUIElementTypeActivityIndicator
+//XCUIElementTypeStaticText[@name='Please wait...']
